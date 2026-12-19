@@ -4,6 +4,7 @@ import { useState, useOptimistic, useTransition } from "react";
 import type { Chore } from "@/lib/database.types";
 import { addChore, updateChore, deleteChore, completeChore } from "@/app/actions";
 import AssigneeSelect from "@/components/AssigneeSelect";
+import { formatDay } from "@/lib/format-date";
 
 const FREQ_COLORS: Record<string, string> = {
   daily: "bg-peach/30 text-peach",
@@ -46,12 +47,15 @@ export default function ChoresList({ chores, today }: { chores: Chore[]; today: 
 
   return (
     <div className="space-y-4">
-      <button
-        onClick={() => setShowAdd(!showAdd)}
-        className="px-4 py-2 rounded-xl bg-peach text-white text-sm font-medium hover:opacity-90 shadow-sm transition-all active:scale-95"
-      >
-        + Add Chore
-      </button>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">Household chores</h2>
+        <button
+          onClick={() => setShowAdd(!showAdd)}
+          className="min-h-10 px-4 rounded-xl bg-peach text-white text-sm font-medium hover:opacity-90 shadow-sm transition-all active:scale-95"
+        >
+          + Add
+        </button>
+      </div>
 
       {showAdd && (
         <form
@@ -75,7 +79,7 @@ export default function ChoresList({ chores, today }: { chores: Chore[]; today: 
       )}
 
       {optimisticChores.length === 0 && !showAdd && (
-        <p className="text-muted">No chores yet. Add one above.</p>
+        <p className="text-sm text-muted">No recurring household chores yet.</p>
       )}
 
       <div className="space-y-2">
@@ -102,6 +106,14 @@ export default function ChoresList({ chores, today }: { chores: Chore[]; today: 
                 <div className="flex gap-2">
                   <button type="submit" className="px-4 py-2 rounded-xl bg-peach text-white text-sm font-medium hover:opacity-90 shadow-sm transition-all active:scale-95">Update</button>
                   <button type="button" onClick={() => setEditingId(null)} className="px-4 py-2 rounded-xl border-2 border-card-border text-sm hover:bg-peach/10 transition-all active:scale-95">Cancel</button>
+                  <button
+                    type="submit"
+                    formAction={async (fd) => { await deleteChore(fd); setEditingId(null); }}
+                    formNoValidate
+                    className="ms-auto px-4 py-2 rounded-xl border-2 border-rose/40 text-rose text-sm hover:bg-rose/10 transition-all active:scale-95"
+                  >
+                    Delete
+                  </button>
                 </div>
               </form>
             );
@@ -119,7 +131,7 @@ export default function ChoresList({ chores, today }: { chores: Chore[]; today: 
               <div className="flex items-center gap-3 min-w-0">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium">{chore.name}</span>
+                    <span dir="auto" className="font-medium">{chore.name}</span>
                     <span className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${FREQ_COLORS[chore.frequency]}`}>
                       {chore.frequency}
                     </span>
@@ -132,7 +144,7 @@ export default function ChoresList({ chores, today }: { chores: Chore[]; today: 
                   <div className="text-xs text-muted mt-1">
                     {chore.assignee && <span>{chore.assignee} · </span>}
                     {chore.last_completed
-                      ? `Last done: ${chore.last_completed.slice(0, 10)}`
+                      ? `Last done: ${formatDay(chore.last_completed)}`
                       : "Never completed"}
                   </div>
                 </div>
@@ -147,22 +159,17 @@ export default function ChoresList({ chores, today }: { chores: Chore[]; today: 
                   }}
                 >
                   <input type="hidden" name="id" value={chore.id} />
-                  <button type="submit" className="px-3 py-1.5 text-xs rounded-xl bg-sage text-white font-medium hover:opacity-90 shadow-sm transition-all active:scale-95">
+                  <button type="submit" className="min-h-10 px-4 text-sm rounded-xl bg-sage text-white font-semibold hover:opacity-90 shadow-sm transition-all active:scale-95">
                     Done
                   </button>
                 </form>
                 <button
                   onClick={() => setEditingId(chore.id)}
-                  className="px-3 py-1 text-xs rounded-xl border-2 border-card-border hover:bg-peach/10 transition-all active:scale-95"
+                  aria-label={`Edit ${chore.name}`}
+                  className="min-h-10 px-3 text-sm rounded-xl border-2 border-card-border hover:bg-peach/10 transition-all active:scale-95"
                 >
-                  Edit
+                  ✎
                 </button>
-                <form action={deleteChore}>
-                  <input type="hidden" name="id" value={chore.id} />
-                  <button type="submit" className="px-3 py-1 text-xs rounded-xl border-2 border-rose/40 text-rose hover:bg-rose/10 transition-all active:scale-95">
-                    Delete
-                  </button>
-                </form>
               </div>
             </div>
           );

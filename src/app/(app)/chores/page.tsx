@@ -1,4 +1,4 @@
-import { requireAuth } from "@/lib/supabase-server";
+import { getCurrentMember } from "@/lib/supabase-server";
 import type { Chore, ChoreScheduleEntry } from "@/lib/database.types";
 import { rotationWeekForDate } from "@/lib/chore-rotation";
 import { israelDay } from "@/lib/time";
@@ -67,7 +67,7 @@ function computeStreaks(entries: ChoreScheduleEntry[], todayStr: string): Record
 }
 
 export default async function ChoresPage() {
-  const supabase = await requireAuth();
+  const { supabase, member } = await getCurrentMember();
 
   const [{ data: chores }, { data: schedule }] = await Promise.all([
     supabase.from("chores").select("id, name, frequency, assignee, last_completed").order("created_at", { ascending: true }),
@@ -81,11 +81,17 @@ export default async function ChoresPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold mb-6">Chores</h1>
-      <ChoresList chores={(chores as Chore[]) ?? []} today={today} />
+      <h1 className="text-2xl font-bold mb-4">Chores</h1>
+      <ChoreScheduleTable
+        entries={scheduleEntries}
+        streaks={streaks}
+        today={today}
+        currentWeek={currentWeek}
+        me={member.name}
+      />
 
-      <div className="mt-10 pt-8 border-t-2 border-card-border space-y-4">
-        <ChoreScheduleTable entries={scheduleEntries} streaks={streaks} today={today} currentWeek={currentWeek} />
+      <div className="mt-10 pt-8 border-t-2 border-card-border space-y-6">
+        <ChoresList chores={(chores as Chore[]) ?? []} today={today} />
         <PushSubscribeButton />
       </div>
     </>

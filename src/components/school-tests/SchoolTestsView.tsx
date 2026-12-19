@@ -4,14 +4,33 @@ import { useState } from "react";
 import type { SchoolTest } from "@/lib/database.types";
 import { addSchoolTest, updateSchoolTest, deleteSchoolTest } from "@/app/actions";
 import { KIDS } from "@/lib/family";
+import { daysUntil as daysBetween, formatDay } from "@/lib/format-date";
+
+/** A test found in someone's Google Calendar that isn't tracked in the app. */
+export interface GoogleTest {
+  id: string;
+  title: string;
+  date: string;
+  kid: string | null;
+  /** Whose Google calendar it came from. */
+  owner: string;
+}
+
+interface Prefill {
+  kid: string;
+  subject: string;
+  date: string;
+}
 
 export default function SchoolTestsView({
   tests,
+  googleTests = [],
   memberName,
   memberRole,
   today,
 }: {
   tests: SchoolTest[];
+  googleTests?: GoogleTest[];
   memberName: string;
   memberRole: "parent" | "kid";
   today: string;
@@ -21,6 +40,7 @@ export default function SchoolTestsView({
   const [activeTab, setActiveTab] = useState(isParent ? "All" : memberName);
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
 
   const inputClass =
     "px-3 py-2 rounded-xl border-2 border-card-border bg-card focus:border-rose focus:outline-none transition-colors";
@@ -30,6 +50,7 @@ export default function SchoolTestsView({
   );
 
   const upcoming = filtered.filter((t) => t.test_date >= today);
+  const fromGoogle = googleTests.filter((g) => activeTab === "All" || g.kid === activeTab);
   const past = filtered.filter((t) => t.test_date < today);
 
   const [showPast, setShowPast] = useState(false);
@@ -42,7 +63,7 @@ export default function SchoolTestsView({
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`px-4 py-1.5 rounded-xl text-sm font-medium transition-all active:scale-95 whitespace-nowrap ${
+            className={`min-h-10 px-4 rounded-xl text-sm font-medium transition-all active:scale-95 whitespace-nowrap ${
               activeTab === tab
                 ? "bg-rose text-white shadow-sm"
                 : "border-2 border-rose/30 text-rose hover:bg-rose/10"
@@ -55,8 +76,8 @@ export default function SchoolTestsView({
 
       {/* Add button */}
       <button
-        onClick={() => setShowAdd(!showAdd)}
-        className="px-4 py-2 rounded-xl bg-rose text-white text-sm font-medium hover:opacity-90 shadow-sm transition-all active:scale-95"
+        onClick={() => { setPrefill(null); setShowAdd(!showAdd); }}
+        className="min-h-10 px-4 rounded-xl bg-rose text-white text-sm font-medium hover:opacity-90 shadow-sm transition-all active:scale-95"
       >
         + Add Test
       </button>
@@ -64,15 +85,17 @@ export default function SchoolTestsView({
       {/* Add form */}
       {showAdd && (
         <form
+          key={prefill ? `${prefill.kid}|${prefill.date}|${prefill.subject}` : "blank"}
           action={async (fd) => {
             await addSchoolTest(fd);
             setShowAdd(false);
+            setPrefill(null);
           }}
           className="p-4 rounded-2xl border-2 border-rose/30 bg-rose/5 space-y-3 shadow-sm"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {isParent ? (
-              <select name="kid_name" required className={inputClass}>
+              <select name="kid_name" required defaultValue={prefill?.kid ?? ""} className={inputClass}>
                 <option value="">Select kid *</option>
                 {KIDS.map((k) => (
                   <option key={k} value={k}>
@@ -87,6 +110,8 @@ export default function SchoolTestsView({
               name="subject"
               placeholder="Subject *"
               required
+              dir="auto"
+              defaultValue={prefill?.subject}
               className={inputClass}
             />
             <div>
@@ -95,10 +120,11 @@ export default function SchoolTestsView({
                 name="test_date"
                 type="date"
                 required
+                defaultValue={prefill?.date}
                 className={`w-full ${inputClass}`}
               />
             </div>
-            <input name="notes" placeholder="Notes" className={inputClass} />
+            <input name="notes" placeholder="Notes" dir="auto" className={inputClass} />
           </div>
           <div className="flex gap-2">
             <button
@@ -109,7 +135,7 @@ export default function SchoolTestsView({
             </button>
             <button
               type="button"
-              onClick={() => setShowAdd(false)}
+              onClick={() => { setShowAdd(false); setPrefill(null); }}
               className="px-4 py-2 rounded-xl border-2 border-card-border text-sm hover:bg-rose/10 transition-all active:scale-95"
             >
               Cancel
@@ -119,8 +145,35 @@ export default function SchoolTestsView({
       )}
 
       {/* Upcoming tests */}
-      {upcoming.length === 0 && !showAdd && (
+      {upcoming.length === 0 && fromGoogle.length === 0 && !showAdd && (
         <p className="text-muted">No upcoming tests.</p>
+      )}
+
+      {fromGoogle.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="text-sm font-semibold text-muted">In Google Calendar, not tracked here yet</h2>
+          {fromGoogle.map((g) => (
+            <div key={g.id} className="flex items-center gap-3 p-3 rounded-2xl border-2 border-dashed border-sky-500/40 bg-card shadow-sm">
+              <div className="min-w-0 flex-1">
+                <p dir="auto" className="font-medium">{g.title}</p>
+                <p className="text-xs text-muted mt-0.5">
+                  {dueText(g.date, today)} · from {g.owner}&apos;s Google calendar
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrefill({ kid: g.kid ?? "", subject: g.title, date: g.date });
+                  setShowAdd(true);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="shrink-0 min-h-10 px-3 rounded-xl border-2 border-rose/40 text-rose text-sm font-medium hover:bg-rose/10 active:scale-95"
+              >
+                Track
+              </button>
+            </div>
+          ))}
+        </div>
       )}
 
       <div className="space-y-2">
@@ -148,9 +201,9 @@ export default function SchoolTestsView({
         <div>
           <button
             onClick={() => setShowPast(!showPast)}
-            className="text-sm text-muted hover:text-foreground transition-colors"
+            className="py-2 text-sm text-muted hover:text-foreground transition-colors"
           >
-            {showPast ? "▼" : "▶"} Past tests ({past.length})
+            {showPast ? "▾" : "▸"} Past tests ({past.length})
           </button>
           {showPast && (
             <div className="space-y-2 mt-2">
@@ -180,6 +233,15 @@ export default function SchoolTestsView({
   );
 }
 
+/** "Today", "Tomorrow", "In 5 days · Thu 24 Dec", "Sun 20 Dec". */
+function dueText(date: string, today: string): string {
+  const n = daysBetween(date, today);
+  if (n === 0) return "Today";
+  if (n === 1) return "Tomorrow";
+  if (n > 1 && n <= 14) return `In ${n} days · ${formatDay(date, today)}`;
+  return formatDay(date, today);
+}
+
 function TestCard({
   test,
   onEdit,
@@ -191,24 +253,21 @@ function TestCard({
   isPast?: boolean;
   today: string;
 }) {
-  const daysUntil = Math.ceil(
-    (new Date(test.test_date + "T00:00:00").getTime() - new Date(today + "T00:00:00").getTime()) /
-      (1000 * 60 * 60 * 24)
-  );
+  const soon = !isPast && daysBetween(test.test_date, today) <= 3;
 
   return (
     <div
-      className={`flex items-start justify-between gap-3 p-4 rounded-2xl border-2 shadow-sm ${
+      className={`flex items-start justify-between gap-3 p-3 rounded-2xl border-2 shadow-sm ${
         isPast
           ? "border-card-border bg-card opacity-70"
-          : daysUntil <= 3
-            ? "border-rose/40 bg-rose/5"
+          : soon
+            ? "border-rose/40 bg-card"
             : "border-card-border bg-card"
       }`}
     >
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-medium">{test.subject}</span>
+          <span dir="auto" className="font-medium">{test.subject}</span>
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-rose/20 text-rose font-medium">
             {test.kid_name}
           </span>
@@ -218,34 +277,18 @@ function TestCard({
             </span>
           )}
         </div>
-        <div className="text-xs text-muted mt-1">
-          {test.test_date}
-          {!isPast && daysUntil >= 0 && (
-            <span className={daysUntil <= 3 ? " text-rose font-medium" : ""}>
-              {" "}
-              ({daysUntil === 0 ? "Today!" : daysUntil === 1 ? "Tomorrow" : `${daysUntil} days`})
-            </span>
-          )}
+        <div className={`text-xs mt-1 ${soon ? "text-rose font-medium" : "text-muted"}`}>
+          {isPast ? formatDay(test.test_date, today) : dueText(test.test_date, today)}
         </div>
-        {test.notes && <p className="text-sm text-muted mt-1">{test.notes}</p>}
+        {test.notes && <p dir="auto" className="text-sm text-muted mt-1">{test.notes}</p>}
       </div>
-      <div className="flex gap-1 shrink-0">
-        <button
-          onClick={onEdit}
-          className="px-3 py-1 text-xs rounded-xl border-2 border-card-border hover:bg-rose/10 transition-all active:scale-95"
-        >
-          Edit
-        </button>
-        <form action={deleteSchoolTest}>
-          <input type="hidden" name="id" value={test.id} />
-          <button
-            type="submit"
-            className="px-3 py-1 text-xs rounded-xl border-2 border-rose/40 text-rose hover:bg-rose/10 transition-all active:scale-95"
-          >
-            Delete
-          </button>
-        </form>
-      </div>
+      <button
+        onClick={onEdit}
+        aria-label={`Edit ${test.subject}`}
+        className="shrink-0 w-10 h-10 -m-1 rounded-xl text-muted hover:bg-rose/10 transition-all active:scale-95"
+      >
+        ✎
+      </button>
     </div>
   );
 }
@@ -273,6 +316,7 @@ function EditTestForm({
           name="subject"
           defaultValue={test.subject}
           required
+          dir="auto"
           className={inputClass}
         />
         <div>
@@ -289,6 +333,7 @@ function EditTestForm({
           name="notes"
           defaultValue={test.notes ?? ""}
           placeholder="Notes"
+          dir="auto"
           className={inputClass}
         />
         <input
@@ -311,6 +356,17 @@ function EditTestForm({
           className="px-4 py-2 rounded-xl border-2 border-card-border text-sm hover:bg-rose/10 transition-all active:scale-95"
         >
           Cancel
+        </button>
+        <button
+          type="submit"
+          formAction={async (fd) => {
+            await deleteSchoolTest(fd);
+            onDone();
+          }}
+          formNoValidate
+          className="ms-auto px-4 py-2 rounded-xl border-2 border-rose/40 text-rose text-sm hover:bg-rose/10 transition-all active:scale-95"
+        >
+          Delete
         </button>
       </div>
     </form>

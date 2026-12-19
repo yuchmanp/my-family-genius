@@ -1,6 +1,7 @@
 import { getCurrentMember } from "@/lib/supabase-server";
 import type { Project, ProjectTask } from "@/lib/database.types";
 import ProjectBoard from "@/components/home-projects/ProjectBoard";
+import { israelDay } from "@/lib/time";
 
 export default async function HomeProjectsPage() {
   const { supabase, member } = await getCurrentMember();
@@ -29,6 +30,7 @@ export default async function HomeProjectsPage() {
       <ProjectBoard
         projects={filteredProjects}
         tasksByProject={tasksByProject}
+        today={israelDay().dateStr}
       />
     </>
   );

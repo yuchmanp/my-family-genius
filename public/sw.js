@@ -1,31 +1,39 @@
-const CACHE_NAME = "mfg-v4";
+// v5: pages are no longer cached. v4 cached every page, including the
+// sign-in page served in place of "/" when a session lapsed, and replayed it
+// whenever the network hiccuped: people saw the sign-in page while signed in.
+// Activating v5 deletes that cache.
+const CACHE_NAME = "mfg-v5";
 
-// Clean up old caches on activate
+self.addEventListener("install", () => self.skipWaiting());
+
+// Clean up old caches on activate, and take over open pages right away.
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
       )
-    )
+      .then(() => self.clients.claim())
   );
 });
 
-// Cache-on-fetch strategy for app shell
+// Only static files (images, icons, built JS/CSS, fonts) are cached. Pages,
+// data and auth always go to the network, so the server decides who is signed
+// in. Static files: network first, cache as an offline fallback.
+const STATIC = /^\/(_next\/static|icons|bg)\/|\.(png|jpe?g|webp|svg|ico|woff2?)$/;
+
 self.addEventListener("fetch", (event) => {
-  // Skip non-GET and cross-origin requests
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-
-  // Skip API and auth routes
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
+  if (event.request.mode === "navigate" || !STATIC.test(url.pathname)) return;
 
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       fetch(event.request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && !response.redirected) {
             cache.put(event.request, response.clone());
           }
           return response;

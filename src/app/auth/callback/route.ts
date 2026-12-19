@@ -1,5 +1,4 @@
-import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest) {
@@ -10,7 +9,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/login`);
   }
 
-  const cookieStore = await cookies();
+  // Cookies Supabase wants set (the new session, or a cleared one) are kept
+  // here and written straight onto whichever redirect we return, instead of
+  // relying on next/headers' cookie store being merged into a fresh response.
+  const pending: { name: string; value: string; options: CookieOptions }[] = [];
+  const respond = (path: string) => {
+    const res = NextResponse.redirect(`${origin}${path}`);
+    for (const { name, value, options } of pending) res.cookies.set(name, value, options);
+    return res;
+  };
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -18,12 +25,14 @@ export async function GET(request: NextRequest) {
     {
       cookies: {
         getAll() {
-          return cookieStore.getAll();
+          return request.cookies.getAll();
         },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) =>
-            cookieStore.set(name, value, options)
-          );
+          for (const c of cookiesToSet) {
+            const i = pending.findIndex((p) => p.name === c.name);
+            if (i >= 0) pending[i] = c;
+            else pending.push(c);
+          }
         },
       },
     }
@@ -31,7 +40,8 @@ export async function GET(request: NextRequest) {
 
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
-    return NextResponse.redirect(`${origin}/login`);
+    console.warn("[auth] code exchange failed", { name: error.name, status: error.status });
+    return respond("/login");
   }
 
   // Any Google account can complete OAuth — access is meant to be gated by
@@ -44,8 +54,8 @@ export async function GET(request: NextRequest) {
   const { data: allowed } = await supabase.rpc("is_allowed_user");
   if (!allowed) {
     await supabase.auth.signOut();
-    return NextResponse.redirect(`${origin}/login?error=not_allowed`);
+    return respond("/login?error=not_allowed");
   }
 
-  return NextResponse.redirect(`${origin}/`);
+  return respond("/");
 }

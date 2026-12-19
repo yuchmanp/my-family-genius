@@ -2,30 +2,62 @@
 
 import { createClient } from "@/lib/supabase";
 import BackgroundImage from "@/components/BackgroundImage";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 export default function LoginPage() {
-  const router = useRouter();
+  const [busy, setBusy] = useState(false);
 
+  // If there is already a session (sign-in finished in another window, or we
+  // were sent here by mistake), go straight in instead of asking again. Checked
+  // on load and whenever the app comes back to the foreground, which is what
+  // happens on a phone after the Google step.
   useEffect(() => {
     const supabase = createClient();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN") {
-        router.push("/");
+    let leaving = false;
+    const goIn = () => {
+      if (leaving) return;
+      // Loop guard: if we already sent you in from here moments ago and the
+      // server sent you straight back, stay and let you sign in again.
+      const last = Number(sessionStorage.getItem("login-auto-redirect") ?? 0);
+      if (Date.now() - last < 15_000) return;
+      sessionStorage.setItem("login-auto-redirect", String(Date.now()));
+      leaving = true;
+      window.location.replace("/");
+    };
+    const check = async () => {
+      const { data } = await supabase.auth.getUser();
+      if (data.user) goIn();
+    };
+    check();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        setBusy(false);
+        check();
       }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onVisible);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN") goIn();
     });
-    return () => subscription.unsubscribe();
-  }, [router]);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onVisible);
+      subscription.unsubscribe();
+    };
+  }, []);
 
   const handleSignIn = async () => {
+    if (busy) return; // one Google round-trip at a time
+    setBusy(true);
     const supabase = createClient();
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
         redirectTo: `${window.location.origin}/auth/callback`,
       },
     });
+    if (error) setBusy(false);
   };
 
   return (
@@ -38,7 +70,8 @@ export default function LoginPage() {
         <p className="text-muted mb-8">Welcome home! Sign in to continue.</p>
         <button
           onClick={handleSignIn}
-          className="w-full flex items-center justify-center gap-3 px-4 py-3 bg-peach/30 hover:bg-peach/50 text-foreground font-medium rounded-2xl border border-peach/40 transition-colors cursor-pointer"
+          disabled={busy}
+          className="w-full disabled:opacity-60 flex items-center justify-center gap-3 px-4 py-3 bg-peach/30 hover:bg-peach/50 text-foreground font-medium rounded-2xl border border-peach/40 transition-colors cursor-pointer"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24">
             <path
@@ -58,7 +91,7 @@ export default function LoginPage() {
               d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
             />
           </svg>
-          Sign in with Google
+          {busy ? "Signing in…" : "Sign in with Google"}
         </button>
       </div>
     </div>

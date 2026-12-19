@@ -20,9 +20,12 @@ interface IngredientRow {
 export default function MealPlanGrid({
   entries,
   shoppingLists = [],
+  todayDow,
 }: {
   entries: MealPlanEntry[];
   shoppingLists?: ShoppingList[];
+  /** Today's day of week in Israel, 0=Sun, so it can be highlighted. */
+  todayDow: number;
 }) {
   const [modal, setModal] = useState<ModalState>({ mode: "closed" });
   const [ingredients, setIngredients] = useState<IngredientRow[]>([]);
@@ -87,31 +90,38 @@ export default function MealPlanGrid({
     <div className="space-y-4">
       <h2 className="text-lg font-bold">This Week</h2>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+      {/* Phone: one row per day, solid cards, today marked. From sm: up, a grid. */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 md:grid-cols-7 gap-2">
         {DAYS.map((day, dayIdx) => {
           const entry = getEntry(dayIdx);
+          const isToday = dayIdx === todayDow;
           return (
-            <div key={dayIdx}>
-              <div className="text-xs text-muted font-medium mb-1 text-center">
-                {day}
-              </div>
-              <div
-                className="min-h-[70px] rounded-xl border-2 border-dashed border-card-border p-2 cursor-pointer hover:border-sage/50 transition-colors"
-                onClick={() =>
-                  entry
-                    ? setModal({ mode: "edit", entry })
-                    : setModal({ mode: "add", day: dayIdx })
-                }
+            <button
+              key={dayIdx}
+              type="button"
+              onClick={() =>
+                entry
+                  ? setModal({ mode: "edit", entry })
+                  : setModal({ mode: "add", day: dayIdx })
+              }
+              aria-label={entry ? `Edit ${day} meal` : `Add a meal for ${day}`}
+              className={`flex sm:flex-col items-start gap-3 sm:gap-1 min-h-14 sm:min-h-[90px] rounded-xl border-2 p-3 sm:p-2 text-start bg-card shadow-sm transition-colors ${
+                isToday ? "border-honey" : "border-card-border hover:border-sage/50"
+              }`}
+            >
+              <span
+                className={`w-12 sm:w-auto shrink-0 text-xs font-semibold uppercase tracking-wide pt-0.5 ${
+                  isToday ? "text-honey" : "text-muted"
+                }`}
               >
-                {entry ? (
-                  <span className="text-xs whitespace-pre-line">{entry.meal}</span>
-                ) : (
-                  <span className="text-xs text-muted/40 block text-center mt-3">
-                    +
-                  </span>
-                )}
-              </div>
-            </div>
+                {isToday ? "Today" : day}
+              </span>
+              {entry ? (
+                <span dir="auto" className="flex-1 w-full text-sm whitespace-pre-line">{entry.meal}</span>
+              ) : (
+                <span className="flex-1 text-sm text-muted/60">+ Add</span>
+              )}
+            </button>
           );
         })}
       </div>
@@ -144,6 +154,7 @@ export default function MealPlanGrid({
                       placeholder="What's for dinner? *"
                       required
                       rows={3}
+                      dir="auto"
                       className={inputClass + " w-full"}
                       autoFocus
                     />
@@ -186,6 +197,7 @@ export default function MealPlanGrid({
                         defaultValue={modal.entry.meal}
                         required
                         rows={3}
+                        dir="auto"
                         className={inputClass + " w-full"}
                         autoFocus
                       />
@@ -238,7 +250,7 @@ export default function MealPlanGrid({
             {modal.mode === "add-to-list" && (
               <>
                 <h3 className="font-bold text-lg">
-                  Add ingredients — {modal.entry.meal}
+                  Add ingredients — <bdi dir="auto">{modal.entry.meal}</bdi>
                 </h3>
 
                 {loadingIngredients ? (
@@ -268,18 +280,20 @@ export default function MealPlanGrid({
                             value={row.name}
                             onChange={(e) => updateIngredient(idx, "name", e.target.value)}
                             placeholder="Item name"
-                            className={inputClass + " flex-1 min-w-0 text-sm"}
+                            dir="auto"
+                            className={inputClass + " flex-1 min-w-0"}
                           />
                           <input
                             value={row.quantity}
                             onChange={(e) => updateIngredient(idx, "quantity", e.target.value)}
                             placeholder="Qty"
-                            className={inputClass + " w-16 text-sm"}
+                            className={inputClass + " w-20"}
                           />
                           <button
                             type="button"
                             onClick={() => removeIngredientRow(idx)}
-                            className="text-muted hover:text-rose text-sm shrink-0"
+                            aria-label="Remove row"
+                            className="w-10 h-10 text-muted hover:text-rose text-lg shrink-0"
                           >
                             ×
                           </button>

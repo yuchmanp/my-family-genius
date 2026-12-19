@@ -7,6 +7,7 @@ import {
   addProjectTask, updateProjectTask, toggleProjectTask, deleteProjectTask,
 } from "@/app/actions";
 import AssigneeSelect from "@/components/AssigneeSelect";
+import { daysUntil, formatDay } from "@/lib/format-date";
 
 const STATUSES = ["planned", "in-progress", "done"] as const;
 const STATUS_LABELS: Record<string, string> = {
@@ -25,12 +26,24 @@ const STATUS_HEADER: Record<string, string> = {
   done: "text-sage",
 };
 
+/** "Overdue by 3 days", "Due today", "Due in 4 days", "Due Sun 20 Dec". */
+function dueLabel(due: string, today: string): { text: string; overdue: boolean } {
+  const n = daysUntil(due, today);
+  if (n < 0) return { text: `Overdue · was due ${formatDay(due, today)}`, overdue: true };
+  if (n === 0) return { text: "Due today", overdue: false };
+  if (n === 1) return { text: "Due tomorrow", overdue: false };
+  if (n <= 7) return { text: `Due in ${n} days`, overdue: false };
+  return { text: `Due ${formatDay(due, today)}`, overdue: false };
+}
+
 export default function ProjectBoard({
   projects,
   tasksByProject,
+  today,
 }: {
   projects: Project[];
   tasksByProject: Map<number, ProjectTask[]>;
+  today: string;
 }) {
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -46,12 +59,17 @@ export default function ProjectBoard({
     list.push(p);
     byStatus.set(p.status, list);
   }
+  // Soonest (and overdue) first, undated last.
+  for (const list of byStatus.values()) {
+    list.sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
+  }
+  const [showDone, setShowDone] = useState(false);
 
   return (
     <div className="space-y-6">
       <button
         onClick={() => setShowAdd(!showAdd)}
-        className="px-4 py-2 rounded-xl bg-honey text-white text-sm font-medium hover:opacity-90 shadow-sm transition-all active:scale-95"
+        className="min-h-10 px-4 rounded-xl bg-honey text-white text-sm font-medium hover:opacity-90 shadow-sm transition-all active:scale-95"
       >
         + Add Project
       </button>
@@ -61,9 +79,9 @@ export default function ProjectBoard({
           action={async (fd) => { await addProject(fd); setShowAdd(false); }}
           className="p-4 rounded-2xl border-2 border-honey/30 bg-honey/5 space-y-3 shadow-sm"
         >
-          <input name="name" placeholder="Project name *" required className={`w-full ${inputClass}`} />
-          <input name="description" placeholder="Description" className={`w-full ${inputClass}`} />
-          <input name="notes" placeholder="Notes" className={`w-full ${inputClass}`} />
+          <input name="name" dir="auto" placeholder="Project name *" required className={`w-full ${inputClass}`} />
+          <input name="description" dir="auto" placeholder="Description" className={`w-full ${inputClass}`} />
+          <input name="notes" dir="auto" placeholder="Notes" className={`w-full ${inputClass}`} />
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className="text-xs text-muted block mb-1">Due date</label>
@@ -90,10 +108,22 @@ export default function ProjectBoard({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {STATUSES.map((status) => (
           <div key={status} className={`rounded-2xl p-4 border-2 ${STATUS_COLORS[status]} shadow-sm`}>
-            <h3 className={`font-semibold mb-3 ${STATUS_HEADER[status]}`}>
-              {STATUS_LABELS[status]} ({byStatus.get(status)!.length})
-            </h3>
-            <div className="space-y-3">
+            {status === "done" ? (
+              <button
+                type="button"
+                onClick={() => setShowDone((v) => !v)}
+                aria-expanded={showDone}
+                className={`w-full flex items-center justify-between font-semibold min-h-8 md:mb-3 ${STATUS_HEADER[status]}`}
+              >
+                <span>{STATUS_LABELS[status]} ({byStatus.get(status)!.length})</span>
+                <span className="md:hidden text-sm">{showDone ? "Hide" : "Show"}</span>
+              </button>
+            ) : (
+              <h3 className={`font-semibold mb-3 ${STATUS_HEADER[status]}`}>
+                {STATUS_LABELS[status]} ({byStatus.get(status)!.length})
+              </h3>
+            )}
+            <div className={`space-y-3 ${status === "done" && !showDone ? "hidden md:block" : status === "done" ? "mt-3 md:mt-0" : ""}`}>
               {byStatus.get(status)!.map((project) => {
                 const tasks = tasksByProject.get(project.id) ?? [];
                 const doneCount = tasks.filter((t) => t.done).length;
@@ -107,20 +137,28 @@ export default function ProjectBoard({
                       className="p-3 rounded-xl bg-card border-2 border-card-border space-y-2"
                     >
                       <input type="hidden" name="id" value={project.id} />
-                      <input name="name" defaultValue={project.name} required className={`w-full text-sm ${inputClass}`} />
-                      <input name="description" defaultValue={project.description ?? ""} placeholder="Description" className={`w-full text-sm ${inputClass}`} />
-                      <input name="notes" defaultValue={project.notes ?? ""} placeholder="Notes" className={`w-full text-sm ${inputClass}`} />
+                      <input name="name" dir="auto" defaultValue={project.name} required className={`w-full ${inputClass}`} />
+                      <input name="description" dir="auto" defaultValue={project.description ?? ""} placeholder="Description" className={`w-full ${inputClass}`} />
+                      <input name="notes" dir="auto" defaultValue={project.notes ?? ""} placeholder="Notes" className={`w-full ${inputClass}`} />
                       <div>
                         <label className="text-xs text-muted block mb-1">Due date</label>
-                        <input name="due_date" type="date" defaultValue={project.due_date ?? ""} className={`w-full text-sm ${inputClass}`} />
+                        <input name="due_date" type="date" defaultValue={project.due_date ?? ""} className={`w-full ${inputClass}`} />
                       </div>
-                      <select name="status" defaultValue={project.status} className={`w-full text-sm ${inputClass}`}>
+                      <select name="status" defaultValue={project.status} className={`w-full ${inputClass}`}>
                         {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
                       </select>
-                      <AssigneeSelect defaultValue={project.assignee} className={`w-full text-sm ${inputClass}`} />
+                      <AssigneeSelect defaultValue={project.assignee} className={`w-full ${inputClass}`} />
                       <div className="flex gap-2">
-                        <button type="submit" className="px-3 py-1 text-xs rounded-xl bg-honey text-white font-medium hover:opacity-90 shadow-sm transition-all active:scale-95">Save</button>
-                        <button type="button" onClick={() => setEditingId(null)} className="px-3 py-1 text-xs rounded-xl border-2 border-card-border transition-all active:scale-95">Cancel</button>
+                        <button type="submit" className="px-4 py-2 text-sm rounded-xl bg-honey text-white font-medium hover:opacity-90 shadow-sm transition-all active:scale-95">Save</button>
+                        <button type="button" onClick={() => setEditingId(null)} className="px-4 py-2 text-sm rounded-xl border-2 border-card-border transition-all active:scale-95">Cancel</button>
+                        <button
+                          type="submit"
+                          formAction={async (fd) => { await deleteProject(fd); setEditingId(null); }}
+                          formNoValidate
+                          className="ms-auto px-4 py-2 text-sm rounded-xl border-2 border-rose/40 text-rose hover:bg-rose/10 transition-all active:scale-95"
+                        >
+                          Delete
+                        </button>
                       </div>
                     </form>
                   );
@@ -129,45 +167,50 @@ export default function ProjectBoard({
                 return (
                   <div key={project.id} className="rounded-xl bg-card border-2 border-card-border shadow-sm">
                     <div className="p-3">
-                      <p className="font-medium">{project.name}</p>
-                      {project.description && (
-                        <p className="text-sm text-muted mt-1">{project.description}</p>
-                      )}
-                      {project.notes && (
-                        <p className="text-xs text-muted mt-1 italic">{project.notes}</p>
-                      )}
-                      {project.due_date && (
-                        <p className="text-xs text-honey mt-1 font-medium">Due: {project.due_date}</p>
-                      )}
-
-                      {/* Tasks summary + expand toggle */}
-                      <button
-                        onClick={() => setExpandedId(isExpanded ? null : project.id)}
-                        className="text-xs text-muted mt-2 hover:text-foreground transition-colors"
-                      >
-                        {tasks.length > 0
-                          ? `${isExpanded ? "▼" : "▶"} Tasks: ${doneCount}/${tasks.length} done`
-                          : `${isExpanded ? "▼" : "▶"} Add tasks`
-                        }
-                      </button>
-
-                      <div className="flex gap-1 mt-2">
+                      <div className="flex items-start gap-2">
+                        <p dir="auto" className="flex-1 min-w-0 font-medium">{project.name}</p>
                         <button
                           onClick={() => setEditingId(project.id)}
-                          className="px-3 py-1 text-xs rounded-xl border-2 border-card-border hover:bg-honey/10 transition-all active:scale-95"
+                          aria-label={`Edit ${project.name}`}
+                          className="shrink-0 -m-1 w-10 h-10 rounded-xl text-muted hover:bg-honey/10 transition-all active:scale-95"
                         >
-                          Edit
+                          ✎
                         </button>
-                        <form action={deleteProject}>
-                          <input type="hidden" name="id" value={project.id} />
-                          <button
-                            type="submit"
-                            className="px-3 py-1 text-xs rounded-xl border-2 border-rose/40 text-rose hover:bg-rose/10 transition-all active:scale-95"
-                          >
-                            Delete
-                          </button>
-                        </form>
                       </div>
+                      {project.description && (
+                        <p dir="auto" className="text-sm text-muted mt-1">{project.description}</p>
+                      )}
+                      {project.notes && (
+                        <p dir="auto" className="text-xs text-muted mt-1 italic">{project.notes}</p>
+                      )}
+                      {project.due_date && status !== "done" && (() => {
+                        const due = dueLabel(project.due_date, today);
+                        return (
+                          <p className={`text-xs mt-1 font-medium ${due.overdue ? "text-rose" : "text-honey"}`}>
+                            {due.text}
+                          </p>
+                        );
+                      })()}
+
+                      {/* Tasks: progress + expand toggle */}
+                      <button
+                        onClick={() => setExpandedId(isExpanded ? null : project.id)}
+                        aria-expanded={isExpanded}
+                        className="w-full mt-2 py-1.5 text-start text-sm text-muted hover:text-foreground transition-colors"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span aria-hidden className={`transition-transform ${isExpanded ? "rotate-90" : ""}`}>›</span>
+                          {tasks.length > 0 ? `${doneCount}/${tasks.length} tasks done` : "Add tasks"}
+                        </span>
+                        {tasks.length > 0 && (
+                          <span className="block mt-1.5 h-1.5 rounded-full bg-card-border overflow-hidden">
+                            <span
+                              className="block h-full bg-sage rounded-full"
+                              style={{ width: `${(doneCount / tasks.length) * 100}%` }}
+                            />
+                          </span>
+                        )}
+                      </button>
                     </div>
 
                     {/* Expanded tasks section */}
@@ -185,18 +228,26 @@ export default function ProjectBoard({
                                 name="name"
                                 defaultValue={task.name}
                                 required
-                                className={`flex-1 min-w-0 text-sm ${inputClass}`}
+                                className={`flex-1 min-w-0 ${inputClass}`}
                                 autoFocus
                               />
                               <input
                                 name="due_date"
                                 type="date"
                                 defaultValue={task.due_date ?? ""}
-                                className={`w-36 text-sm ${inputClass}`}
+                                className={`w-40 ${inputClass}`}
                               />
-                              <AssigneeSelect defaultValue={task.assignee} className={`text-sm ${inputClass}`} />
-                              <button type="submit" className="px-3 py-1 text-xs rounded-xl bg-honey text-white font-medium hover:opacity-90 shadow-sm transition-all active:scale-95">Save</button>
-                              <button type="button" onClick={() => setEditingTaskId(null)} className="px-3 py-1 text-xs rounded-xl border-2 border-card-border transition-all active:scale-95">Cancel</button>
+                              <AssigneeSelect defaultValue={task.assignee} className={`${inputClass}`} />
+                              <button type="submit" className="px-4 py-2 text-sm rounded-xl bg-honey text-white font-medium hover:opacity-90 shadow-sm transition-all active:scale-95">Save</button>
+                              <button type="button" onClick={() => setEditingTaskId(null)} className="px-4 py-2 text-sm rounded-xl border-2 border-card-border transition-all active:scale-95">Cancel</button>
+                              <button
+                                type="submit"
+                                formAction={async (fd) => { await deleteProjectTask(fd); setEditingTaskId(null); }}
+                                formNoValidate
+                                className="px-4 py-2 text-sm rounded-xl border-2 border-rose/40 text-rose hover:bg-rose/10 transition-all active:scale-95"
+                              >
+                                Delete
+                              </button>
                             </form>
                           ) : (
                             <div key={task.id} className="flex items-center justify-between gap-2">
@@ -205,7 +256,8 @@ export default function ProjectBoard({
                                 <input type="hidden" name="done" value={String(task.done)} />
                                 <button
                                   type="submit"
-                                  className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 text-[10px] transition-colors ${
+                                  aria-label={task.done ? `Mark ${task.name} not done` : `Mark ${task.name} done`}
+                                  className={`w-6 h-6 m-2 -ms-0 rounded-md border-2 flex items-center justify-center shrink-0 text-xs transition-colors ${
                                     task.done
                                       ? "bg-sage border-sage text-white"
                                       : "border-card-border hover:border-sage"
@@ -213,7 +265,7 @@ export default function ProjectBoard({
                                 >
                                   {task.done && "✓"}
                                 </button>
-                                <span className={`text-sm ${task.done ? "line-through text-muted" : ""}`}>
+                                <span dir="auto" className={`text-sm min-w-0 ${task.done ? "line-through text-muted" : ""}`}>
                                   {task.name}
                                 </span>
                                 {task.assignee && (
@@ -223,23 +275,18 @@ export default function ProjectBoard({
                                 )}
                                 {task.due_date && (
                                   <span className="text-[10px] text-muted shrink-0">
-                                    {task.due_date}
+                                    {formatDay(task.due_date, today)}
                                   </span>
                                 )}
                               </form>
                               <div className="flex gap-1 shrink-0">
                                 <button
                                   onClick={() => setEditingTaskId(task.id)}
-                                  className="text-muted hover:text-honey text-xs transition-colors"
+                                  aria-label={`Edit ${task.name}`}
+                                  className="w-9 h-9 rounded-lg text-muted hover:text-honey transition-colors"
                                 >
-                                  Edit
+                                  ✎
                                 </button>
-                                <form action={deleteProjectTask}>
-                                  <input type="hidden" name="id" value={task.id} />
-                                  <button type="submit" className="text-muted hover:text-rose text-xs transition-colors">
-                                    ×
-                                  </button>
-                                </form>
                               </div>
                             </div>
                           )
@@ -252,17 +299,18 @@ export default function ProjectBoard({
                             name="name"
                             placeholder="New task *"
                             required
-                            className={`flex-1 min-w-0 text-sm ${inputClass}`}
+                            className={`flex-1 min-w-0 ${inputClass}`}
                           />
                           <input
                             name="due_date"
                             type="date"
-                            className={`w-36 text-sm ${inputClass}`}
+                            className={`w-40 ${inputClass}`}
                           />
-                          <AssigneeSelect className={`text-sm ${inputClass}`} />
+                          <AssigneeSelect className={`${inputClass}`} />
                           <button
                             type="submit"
-                            className="px-3 py-1 text-xs rounded-xl bg-honey text-white font-medium hover:opacity-90 shadow-sm shrink-0 transition-all active:scale-95"
+                            aria-label="Add task"
+                            className="min-w-10 px-3 py-2 text-sm rounded-xl bg-honey text-white font-medium hover:opacity-90 shadow-sm shrink-0 transition-all active:scale-95"
                           >
                             +
                           </button>

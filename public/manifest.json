@@ -1,7 +1,7 @@
 {
   "name": "My Family Genius",
   "short_name": "MFG",
-  "description": "Home management app for your family",
+  "description": "Our family home app",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#fdf8f4",

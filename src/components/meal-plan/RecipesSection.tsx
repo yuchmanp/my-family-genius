@@ -70,6 +70,7 @@ export default function RecipesSection({
   const [isScanning, setIsScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [recipeUrl, setRecipeUrl] = useState("");
+  const [query, setQuery] = useState("");
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const libraryInputRef = useRef<HTMLInputElement>(null);
 
@@ -184,6 +185,15 @@ export default function RecipesSection({
     });
   }
 
+  const q = query.trim().toLowerCase();
+  const visibleRecipes = q
+    ? recipes.filter(
+        (r) =>
+          r.meal.toLowerCase().includes(q) ||
+          r.ingredients.some((i) => i.item_name.toLowerCase().includes(q))
+      )
+    : recipes;
+
   const ingredientEditor = (
     <div className="space-y-2">
       <label className="text-xs font-medium text-muted block">Ingredients</label>
@@ -193,24 +203,27 @@ export default function RecipesSection({
             value={row.name}
             onChange={(e) => updateRow(idx, "name", e.target.value)}
             placeholder="Item name"
-            className={inputClass + " flex-1 min-w-0 text-sm"}
+            dir="auto"
+            className={inputClass + " flex-1 min-w-0"}
           />
           <input
             value={row.quantity}
             onChange={(e) => updateRow(idx, "quantity", e.target.value)}
             placeholder="Qty"
-            className={inputClass + " w-16 text-sm"}
+            dir="auto"
+            className={inputClass + " w-20"}
           />
           <button
             type="button"
             onClick={() => removeRow(idx)}
-            className="text-muted hover:text-rose text-sm shrink-0"
+            aria-label="Remove row"
+            className="w-10 h-10 text-muted hover:text-rose text-lg shrink-0"
           >
             ×
           </button>
         </div>
       ))}
-      <button type="button" onClick={addRow} className="text-xs text-sage hover:underline">
+      <button type="button" onClick={addRow} className="text-sm text-sage hover:underline py-1">
         + Add row
       </button>
     </div>
@@ -243,27 +256,27 @@ export default function RecipesSection({
           <button
             onClick={() => cameraInputRef.current?.click()}
             disabled={isScanning}
-            className="px-3 py-1.5 text-xs rounded-xl border-2 border-card-border hover:bg-sage/10 font-medium transition-all active:scale-95 disabled:opacity-50"
+            className="min-h-10 px-3 text-sm rounded-xl border-2 border-card-border hover:bg-sage/10 font-medium transition-all active:scale-95 disabled:opacity-50"
           >
             {isScanning ? "Reading photo..." : "📷 Take Photo"}
           </button>
           <button
             onClick={() => libraryInputRef.current?.click()}
             disabled={isScanning}
-            className="px-3 py-1.5 text-xs rounded-xl border-2 border-card-border hover:bg-sage/10 font-medium transition-all active:scale-95 disabled:opacity-50"
+            className="min-h-10 px-3 text-sm rounded-xl border-2 border-card-border hover:bg-sage/10 font-medium transition-all active:scale-95 disabled:opacity-50"
           >
             {isScanning ? "Reading photo..." : "🖼️ Choose Photo"}
           </button>
           <button
             onClick={openScanUrl}
             disabled={isScanning}
-            className="px-3 py-1.5 text-xs rounded-xl border-2 border-card-border hover:bg-sage/10 font-medium transition-all active:scale-95 disabled:opacity-50"
+            className="min-h-10 px-3 text-sm rounded-xl border-2 border-card-border hover:bg-sage/10 font-medium transition-all active:scale-95 disabled:opacity-50"
           >
             🔗 From URL
           </button>
           <button
             onClick={openNew}
-            className="px-3 py-1.5 text-xs rounded-xl bg-honey text-white font-medium hover:opacity-90 shadow-sm transition-all active:scale-95"
+            className="min-h-10 px-3 text-sm rounded-xl bg-honey text-white font-medium hover:opacity-90 shadow-sm transition-all active:scale-95"
           >
             + New Recipe
           </button>
@@ -281,59 +294,69 @@ export default function RecipesSection({
           No saved recipes yet. Add one, or ingredients are saved automatically the first time you send a meal to a shopping list.
         </p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {recipes.map((recipe) => (
-            <div
-              key={recipe.meal}
-              className="rounded-2xl border-2 border-card-border bg-card p-3 shadow-sm space-y-2"
-            >
-              <h3 className="font-medium capitalize">{recipe.meal}</h3>
-              <ul className="text-xs text-muted space-y-0.5">
-                {recipe.ingredients.map((ing) => (
-                  <li key={ing.id}>
-                    {ing.item_name}
-                    {ing.quantity ? ` (${ing.quantity})` : ""}
-                  </li>
-                ))}
-              </ul>
-              {recipe.instructions && (
-                <details className="text-xs">
-                  <summary className="text-sage cursor-pointer select-none">Instructions</summary>
-                  <p className="text-muted whitespace-pre-wrap mt-1">{recipe.instructions}</p>
-                </details>
-              )}
-              <div className="flex gap-1 flex-wrap pt-1">
-                {shoppingLists.length > 0 && (
-                  <button
-                    onClick={() => openAddToList(recipe)}
-                    className="px-2.5 py-1 text-xs rounded-xl bg-sage text-white font-medium hover:opacity-90 transition-all active:scale-95"
-                  >
-                    Add to Shopping List
-                  </button>
-                )}
-                <button
-                  onClick={() => openEdit(recipe)}
-                  className="px-2.5 py-1 text-xs rounded-xl border-2 border-card-border hover:bg-sage/10 transition-all active:scale-95"
-                >
-                  Edit
-                </button>
-                <form
-                  action={async (fd) => {
-                    await deleteRecipe(fd);
-                  }}
-                >
-                  <input type="hidden" name="meal" value={recipe.meal} />
-                  <button
-                    type="submit"
-                    className="px-2.5 py-1 text-xs rounded-xl border-2 border-rose/40 text-rose hover:bg-rose/10 transition-all active:scale-95"
-                  >
-                    Delete
-                  </button>
-                </form>
-              </div>
-            </div>
-          ))}
-        </div>
+        <>
+          {recipes.length > 4 && (
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search ${recipes.length} recipes`}
+              dir="auto"
+              className={inputClass + " w-full"}
+            />
+          )}
+          {/* Collapsed to the name by default: fully expanded cards made the
+              page one very long scroll on a phone. */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-start">
+            {visibleRecipes.map((recipe) => (
+              <details
+                key={recipe.meal}
+                className="group rounded-2xl border-2 border-card-border bg-card shadow-sm"
+              >
+                <summary className="flex items-center gap-2 min-h-12 px-3 py-2 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+                  <span dir="auto" className="flex-1 min-w-0 font-medium capitalize">{recipe.meal}</span>
+                  <span className="text-xs text-muted shrink-0">{recipe.ingredients.length} items</span>
+                  <span className="text-muted shrink-0 transition-transform group-open:rotate-90" aria-hidden>›</span>
+                </summary>
+                <div className="px-3 pb-3 space-y-2">
+                  <ul className="text-sm text-muted space-y-0.5">
+                    {recipe.ingredients.map((ing) => (
+                      <li key={ing.id} dir="auto">
+                        {ing.item_name}
+                        {ing.quantity ? ` (${ing.quantity})` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                  {recipe.instructions && (
+                    <details className="text-sm">
+                      <summary className="text-sage cursor-pointer select-none py-1">Instructions</summary>
+                      <p dir="auto" className="text-muted whitespace-pre-wrap mt-1">{recipe.instructions}</p>
+                    </details>
+                  )}
+                  <div className="flex gap-2 flex-wrap pt-1">
+                    {shoppingLists.length > 0 && (
+                      <button
+                        onClick={() => openAddToList(recipe)}
+                        className="min-h-10 px-3 text-sm rounded-xl bg-sage text-white font-medium hover:opacity-90 transition-all active:scale-95"
+                      >
+                        Add to Shopping List
+                      </button>
+                    )}
+                    <button
+                      onClick={() => openEdit(recipe)}
+                      className="min-h-10 px-3 text-sm rounded-xl border-2 border-card-border hover:bg-sage/10 transition-all active:scale-95"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                </div>
+              </details>
+            ))}
+          </div>
+          {visibleRecipes.length === 0 && (
+            <p className="text-sm text-muted">No recipe matches “{query}”.</p>
+          )}
+        </>
       )}
 
       {modal.mode !== "closed" && (
@@ -348,7 +371,7 @@ export default function RecipesSection({
             {(modal.mode === "new" || modal.mode === "edit") && (
               <>
                 <h3 className="font-bold text-lg">
-                  {modal.mode === "new" ? "New Recipe" : `Edit — ${modal.recipe.meal}`}
+                  {modal.mode === "new" ? "New Recipe" : <>Edit — <bdi dir="auto">{modal.recipe.meal}</bdi></>}
                 </h3>
                 <div className="space-y-3">
                   {modal.mode === "new" && (
@@ -357,6 +380,7 @@ export default function RecipesSection({
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Recipe name *"
                       autoFocus
+                      dir="auto"
                       className={inputClass + " w-full"}
                     />
                   )}
@@ -370,7 +394,8 @@ export default function RecipesSection({
                       onChange={(e) => setInstructions(e.target.value)}
                       placeholder="Step 1...&#10;Step 2..."
                       rows={4}
-                      className={inputClass + " w-full text-sm resize-y"}
+                      dir="auto"
+                      className={inputClass + " w-full resize-y"}
                     />
                   </div>
                   <div className="flex gap-2">
@@ -389,6 +414,25 @@ export default function RecipesSection({
                     >
                       Cancel
                     </button>
+                    {modal.mode === "edit" && (
+                      <form
+                        className="ms-auto"
+                        action={(fd) => {
+                          startTransition(async () => {
+                            await deleteRecipe(fd);
+                            setModal({ mode: "closed" });
+                          });
+                        }}
+                      >
+                        <input type="hidden" name="meal" value={modal.recipe.meal} />
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-xl border-2 border-rose/40 text-rose text-sm hover:bg-rose/10 transition-all active:scale-95"
+                        >
+                          Delete
+                        </button>
+                      </form>
+                    )}
                   </div>
                 </div>
               </>
@@ -396,7 +440,7 @@ export default function RecipesSection({
 
             {modal.mode === "add-to-list" && (
               <>
-                <h3 className="font-bold text-lg">Add ingredients — {modal.recipe.meal}</h3>
+                <h3 className="font-bold text-lg">Add ingredients — <bdi dir="auto">{modal.recipe.meal}</bdi></h3>
                 <div className="space-y-3">
                   <div>
                     <label className="text-xs font-medium text-muted block mb-1">Target list</label>

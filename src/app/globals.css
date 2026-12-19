@@ -51,3 +51,57 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
 }
+
+/* Welcome splash (components/WelcomeSplash.tsx). Pure CSS so it plays and
+   leaves even before JS loads. Total ~2.1s; the last 0.45s is the fade. */
+.welcome-splash {
+  background-image: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent-peach) 22%, transparent), transparent 60%);
+  animation: welcome-out 0.45s ease-in 1.7s forwards;
+}
+html[data-welcomed] .welcome-splash {
+  display: none;
+}
+.welcome-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: welcome-draw 0.75s ease-out 0.1s forwards;
+}
+.welcome-draw-late {
+  animation-delay: 0.55s;
+  animation-duration: 0.4s;
+}
+.welcome-window {
+  opacity: 0;
+  transform-origin: 83px 63px;
+  animation: welcome-glow 0.5s ease-out 0.8s forwards;
+}
+.welcome-dot {
+  opacity: 0;
+  transform: scale(0);
+  animation: welcome-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+.welcome-text {
+  opacity: 0;
+  transform: translateY(8px);
+  animation: welcome-up 0.5s ease-out 0.9s forwards;
+}
+@keyframes welcome-draw { to { stroke-dashoffset: 0; } }
+@keyframes welcome-glow {
+  0% { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 1; transform: scale(1.15); filter: drop-shadow(0 0 6px var(--accent-honey)); }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 4px var(--accent-honey)); }
+}
+@keyframes welcome-pop { to { opacity: 1; transform: scale(1); } }
+@keyframes welcome-up { to { opacity: 1; transform: none; } }
+@keyframes welcome-out { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+
+/* Reduced motion: no drawing or popping, just the greeting, then a fade. */
+@media (prefers-reduced-motion: reduce) {
+  .welcome-draw, .welcome-window, .welcome-dot, .welcome-text {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    stroke-dashoffset: 0;
+  }
+  .welcome-splash { animation-delay: 1.2s; }
+}

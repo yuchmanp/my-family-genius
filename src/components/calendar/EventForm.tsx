@@ -11,12 +11,18 @@ export default function EventForm({
   event,
   action,
   onCancel,
+  onDelete,
   memberName,
+  defaultDate,
 }: {
   event?: Event;
   action: (formData: FormData) => Promise<void>;
   onCancel: () => void;
+  /** Shown as a Delete button when editing an existing event. */
+  onDelete?: (formData: FormData) => Promise<void>;
   memberName?: string;
+  /** Start date for a new event (the day selected in the calendar). */
+  defaultDate?: string;
 }) {
   const [externalEmails, setExternalEmails] = useState<string[]>(
     event?.external_emails ?? []
@@ -56,6 +62,7 @@ export default function EventForm({
             placeholder="Event title"
             defaultValue={event?.title}
             required
+            dir="auto"
             autoComplete="on"
             className={inputClass}
           />
@@ -67,6 +74,7 @@ export default function EventForm({
             placeholder="Description"
             defaultValue={event?.description ?? ""}
             autoComplete="on"
+            dir="auto"
             className={inputClass}
           />
         </div>
@@ -78,7 +86,7 @@ export default function EventForm({
           <input
             name="start_date"
             type="date"
-            defaultValue={event?.start_date}
+            defaultValue={event?.start_date ?? defaultDate}
             required
             className={inputClass}
           />
@@ -142,15 +150,18 @@ export default function EventForm({
       {memberName && (
         <div>
           <label className="text-xs text-muted block mb-1">Invite family</label>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2">
             {inviteeOptions.map((name) => (
-              <label key={name} className="flex items-center gap-1.5 text-sm cursor-pointer">
+              <label
+                key={name}
+                className="flex items-center gap-2 min-h-10 px-3 rounded-xl border-2 border-card-border text-sm cursor-pointer has-[:checked]:border-lavender has-[:checked]:bg-lavender/15"
+              >
                 <input
                   type="checkbox"
                   name="invitees"
                   value={name}
                   defaultChecked={event?.invitees?.includes(name)}
-                  className="rounded accent-lavender"
+                  className="w-4 h-4 accent-lavender"
                 />
                 {name}
               </label>
@@ -180,7 +191,7 @@ export default function EventForm({
           <button
             type="button"
             onClick={addEmail}
-            className="px-3 py-2 rounded-xl bg-lavender/20 text-lavender text-sm font-medium hover:bg-lavender/30 transition-all active:scale-95 shrink-0"
+            className="px-4 py-2 rounded-xl bg-lavender/20 text-lavender text-sm font-medium hover:bg-lavender/30 transition-all active:scale-95 shrink-0"
           >
             Add
           </button>
@@ -220,6 +231,19 @@ export default function EventForm({
         >
           Cancel
         </button>
+        {event && onDelete && (
+          <button
+            type="submit"
+            formAction={async (fd) => {
+              await onDelete(fd);
+              onCancel();
+            }}
+            formNoValidate
+            className="ms-auto px-4 py-2 rounded-xl border-2 border-rose/40 text-rose text-sm hover:bg-rose/10 transition-all active:scale-95"
+          >
+            Delete
+          </button>
+        )}
       </div>
     </form>
   );

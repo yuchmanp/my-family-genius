@@ -12,3 +12,11 @@ export const KIDS = ["Kid1", "Kid2", "Kid3"] as const;
 
 export type FamilyMemberName = (typeof FAMILY_MEMBERS)[number];
 export type KidName = (typeof KIDS)[number];
+
+/** Other spellings of each kid's name (e.g. in another language), used to tell
+ *  whose test a Google Calendar entry is. Add yours, e.g. Kid1: ["…"]. */
+export const KID_ALIASES: Record<KidName, readonly string[]> = {
+  Kid1: [],
+  Kid2: [],
+  Kid3: [],
+};

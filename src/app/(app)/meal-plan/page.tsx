@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/supabase-server";
+import { israelDay } from "@/lib/time";
 import type { ShoppingList, MealPlanEntry, MealIngredient, RecipeInstructions } from "@/lib/database.types";
 import MealPlanGrid from "@/components/meal-plan/MealPlanGrid";
 import RecipesSection, { type Recipe } from "@/components/meal-plan/RecipesSection";
@@ -41,6 +42,7 @@ export default async function MealPlanPage() {
       <MealPlanGrid
         entries={(meals as MealPlanEntry[]) ?? []}
         shoppingLists={(lists as ShoppingList[]) ?? []}
+        todayDow={israelDay().dayOfWeek}
       />
 
       <div className="mt-10 pt-8 border-t-2 border-card-border">

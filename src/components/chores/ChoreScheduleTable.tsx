@@ -41,15 +41,23 @@ export default function ChoreScheduleTable({
   streaks = {},
   today,
   currentWeek,
+  me,
 }: {
   entries: ChoreScheduleEntry[];
   streaks?: Record<string, number>;
   today: string;
   currentWeek: number;
+  /** The signed-in member's name; their card goes first on a phone. */
+  me?: string;
 }) {
   const [modal, setModal] = useState<ModalState>({ mode: "closed" });
   const [viewedWeek, setViewedWeek] = useState(currentWeek);
   const isCurrentWeek = viewedWeek === currentWeek;
+  const todayDow = new Date(today + "T00:00:00Z").getUTCDay();
+  const [selectedDay, setSelectedDay] = useState(todayDow);
+  // Done state and the Done button only make sense for today in the live week.
+  const showDone = isCurrentWeek && selectedDay === todayDow;
+  const orderedKids = [...KIDS].sort((a, b) => Number(b === me) - Number(a === me));
 
   // Optimistic: mark schedule entry as done
   const [optimisticEntries, markEntryDone] = useOptimistic(
@@ -114,9 +122,11 @@ export default function ChoreScheduleTable({
               {DAYS.map((day, i) => (
                 <th
                   key={i}
-                  className="p-2 text-center text-sm font-medium text-muted"
+                  className={`p-2 text-center text-sm font-medium ${
+                    isCurrentWeek && i === todayDow ? "text-peach" : "text-muted"
+                  }`}
                 >
-                  {day}
+                  {isCurrentWeek && i === todayDow ? "Today" : day}
                 </th>
               ))}
             </tr>
@@ -145,7 +155,7 @@ export default function ChoreScheduleTable({
                             key={entry.id}
                             entry={entry}
                             today={today}
-                            live={isCurrentWeek}
+                            live={isCurrentWeek && dayIdx === todayDow}
                             onEdit={() => setModal({ mode: "edit", entry })}
                             onDone={() => markEntryDone(entry.id)}
                           />
@@ -165,56 +175,86 @@ export default function ChoreScheduleTable({
         </table>
       </div>
 
-      {/* Mobile: stacked by kid */}
-      <div className="sm:hidden space-y-4">
-        {KIDS.map((kid) => (
-          <div
-            key={kid}
-            className="rounded-2xl border-2 border-card-border bg-card p-3 shadow-sm"
-          >
-            <h3 className="font-medium mb-2">
-              {kid}
-              {(streaks[kid] ?? 0) > 0 && (
-                <span className="ml-1 text-xs" title={`${streaks[kid]}-day streak`}>🔥 {streaks[kid]}</span>
+      {/* Mobile: one day at a time (today by default), a card per kid with
+          full-width rows and a thumb-sized Done button. The 7-column week
+          grid was unreadable on a phone and had no Done button at all. */}
+      <div className="sm:hidden space-y-3">
+        <div className="grid grid-cols-7 gap-1" role="tablist" aria-label="Day">
+          {DAYS.map((day, dayIdx) => {
+            const selected = dayIdx === selectedDay;
+            const isToday = isCurrentWeek && dayIdx === todayDow;
+            return (
+              <button
+                key={dayIdx}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setSelectedDay(dayIdx)}
+                className={`relative min-h-11 rounded-xl text-xs font-medium border-2 transition-all active:scale-95 ${
+                  selected
+                    ? "bg-peach text-white border-peach"
+                    : "border-card-border bg-card text-muted"
+                }`}
+              >
+                {isToday ? "Today" : day}
+                {isToday && !selected && (
+                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-peach" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {orderedKids.map((kid) => {
+          const dayEntries = getEntries(kid, selectedDay);
+          const doneCount = dayEntries.filter((e) => isDoneToday(e, today)).length;
+          return (
+            <div
+              key={kid}
+              className={`rounded-2xl border-2 bg-card p-3 shadow-sm ${
+                kid === me ? "border-peach/60" : "border-card-border"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h3 className="font-semibold">
+                  {kid}
+                  {kid === me && <span className="ms-1 text-xs text-muted font-normal">(you)</span>}
+                  {(streaks[kid] ?? 0) > 0 && (
+                    <span className="ms-1.5 text-xs" title={`${streaks[kid]}-day streak`}>🔥 {streaks[kid]}</span>
+                  )}
+                </h3>
+                {showDone && dayEntries.length > 0 && (
+                  <span className="text-xs text-muted tabular-nums">
+                    {doneCount}/{dayEntries.length} done
+                  </span>
+                )}
+              </div>
+              {dayEntries.length === 0 ? (
+                <p className="text-sm text-muted py-1">Nothing this day.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {dayEntries.map((entry) => (
+                    <DayRow
+                      key={entry.id}
+                      entry={entry}
+                      done={showDone && isDoneToday(entry, today)}
+                      canComplete={showDone}
+                      onEdit={() => setModal({ mode: "edit", entry })}
+                      onDone={() => markEntryDone(entry.id)}
+                    />
+                  ))}
+                </ul>
               )}
-            </h3>
-            <div className="grid grid-cols-7 gap-1">
-              {DAYS.map((day, dayIdx) => {
-                const cellEntries = getEntries(kid, dayIdx);
-                return (
-                  <div key={dayIdx} className="text-center">
-                    <div className="text-[10px] text-muted font-medium mb-1">
-                      {day}
-                    </div>
-                    <div
-                      className="min-h-[48px] rounded-lg border border-dashed border-card-border p-0.5 space-y-0.5 cursor-pointer"
-                      onClick={() =>
-                        setModal({ mode: "add", kid, day: dayIdx })
-                      }
-                    >
-                      {cellEntries.map((entry) => (
-                        <EntryChip
-                          key={entry.id}
-                          entry={entry}
-                          today={today}
-                          live={isCurrentWeek}
-                          compact
-                          onEdit={() => setModal({ mode: "edit", entry })}
-                          onDone={() => markEntryDone(entry.id)}
-                        />
-                      ))}
-                      {cellEntries.length === 0 && (
-                        <span className="text-[10px] text-muted/30 block mt-3">
-                          +
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              <button
+                type="button"
+                onClick={() => setModal({ mode: "add", kid, day: selectedDay })}
+                className="mt-2 text-sm text-muted hover:text-foreground py-1"
+              >
+                + Add for {kid}
+              </button>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Modal for add/edit */}
@@ -338,14 +378,12 @@ export default function ChoreScheduleTable({
 
 function EntryChip({
   entry,
-  compact,
   live,
   onEdit,
   onDone,
   today,
 }: {
   entry: ChoreScheduleEntry;
-  compact?: boolean;
   live: boolean;
   onEdit: () => void;
   onDone: () => void;
@@ -365,19 +403,20 @@ function EntryChip({
 
   return (
     <div
-      className={`rounded-lg border ${bg} ${compact ? "px-0.5 py-0.5" : "px-2 py-1"} flex items-center gap-1`}
+      className={`rounded-lg border ${bg} px-2 py-1 flex items-center gap-1`}
       onClick={(e) => {
         e.stopPropagation();
         onEdit();
       }}
     >
-      {done && <span className={compact ? "text-[10px]" : "text-xs"}>&#10003;</span>}
+      {done && <span className="text-xs">&#10003;</span>}
       <span
-        className={`${compact ? "text-[9px] leading-tight" : "text-xs"} truncate`}
+        dir="auto"
+        className="text-xs truncate"
       >
         {entry.chore_name}
       </span>
-      {live && !done && !compact && (
+      {live && !done && (
         <form
           action={(fd) => {
             startTransition(async () => {
@@ -400,5 +439,65 @@ function EntryChip({
         </form>
       )}
     </div>
+  );
+}
+
+function DayRow({
+  entry,
+  done,
+  canComplete,
+  onEdit,
+  onDone,
+}: {
+  entry: ChoreScheduleEntry;
+  done: boolean;
+  canComplete: boolean;
+  onEdit: () => void;
+  onDone: () => void;
+}) {
+  const [, startTransition] = useTransition();
+  return (
+    <li
+      className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 min-h-12 ${
+        done ? "bg-sage/15 border-sage/40" : "bg-background/40 border-card-border"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onEdit}
+        className="flex-1 min-w-0 text-start py-1"
+        aria-label={`Edit ${entry.chore_name}`}
+      >
+        <span dir="auto" className={`block ${done ? "line-through text-muted" : ""}`}>
+          {entry.chore_name}
+        </span>
+        {entry.time_of_day && (
+          <span className="block text-xs text-muted tabular-nums">{entry.time_of_day.slice(0, 5)}</span>
+        )}
+      </button>
+      {done ? (
+        <span className="shrink-0 text-sm font-medium text-sage px-2">✓ Done</span>
+      ) : (
+        canComplete && (
+          <form
+            action={(fd) => {
+              startTransition(async () => {
+                onDone();
+                await completeScheduleEntry(fd);
+              });
+            }}
+            className="shrink-0"
+          >
+            <input type="hidden" name="id" value={entry.id} />
+            <button
+              type="submit"
+              className="min-h-10 px-4 rounded-xl bg-sage text-white text-sm font-semibold shadow-sm active:scale-95 transition-all"
+            >
+              Done
+            </button>
+          </form>
+        )
+      )}
+    </li>
   );
 }
