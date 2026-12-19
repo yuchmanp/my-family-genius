@@ -1,0 +1,24 @@
+{
+  "name": "my-family-genius-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server exposing My Family Genius family-app actions to an AI agent. Authenticates as a real family-member account and relies on the app's existing Supabase RLS policies for authorization — it does not use the service-role key at runtime.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/index.js",
+    "dev": "tsx src/index.ts",
+    "provision": "tsx scripts/provision-data-account.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@supabase/supabase-js": "^2.98.0",
+    "dotenv": "^17.0.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "tsx": "^4.19.0",
+    "typescript": "^5"
+  }
+}
